@@ -728,7 +728,8 @@ async def pre_spawn_hook(spawner):
                 init_containers.append({
                         'name': f'set-permissions-{id_short}',
                         'image': 'alpine',
-                        'command': ['sh', '-c', f'chmod -R 0777 /shared-storage/{folder_name}'],
+                        'imagePullPolicy': 'IfNotPresent',
+                        'command': ['sh', '-c', f'timeout -s KILL 30 chmod 0777 /shared-storage/{folder_name} || true'],
                         'volumeMounts': [{
                             'name': volume_name,
                             'mountPath': f'/shared-storage/{folder_name}'
