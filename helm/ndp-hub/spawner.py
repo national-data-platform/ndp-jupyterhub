@@ -567,8 +567,8 @@ async def get_user_entities(token):
             raise RuntimeError(f"Request failed with status {response.status}: {response.reason}")
         data = json.loads(response.read().decode("utf-8"))
         return data
-    except (http.client.HTTPException, TimeoutError, json.JSONDecodeError, socket.timeout) as e:
-        raise RuntimeError(f"Error while fetching user entities: {e}")
+    except (http.client.HTTPException, OSError, json.JSONDecodeError) as e:
+        raise RuntimeError(f"Error while fetching user entities: {e}") from e
 
 ## Function to update PVC status
 
@@ -689,7 +689,8 @@ async def pre_spawn_hook(spawner):
                 init_containers.append({
                         'name': f'set-permissions-{id_short}',
                         'image': 'alpine',
-                        'command': ['sh', '-c', f'chmod -R 0777 /shared-storage/{folder_name}'],
+                        'imagePullPolicy': 'IfNotPresent',
+                        'command': ['sh', '-c', f'timeout -s KILL 30 chmod 0777 /shared-storage/{folder_name} || true'],
                         'volumeMounts': [{
                             'name': volume_name,
                             'mountPath': f'/shared-storage/{folder_name}'
@@ -703,8 +704,7 @@ async def pre_spawn_hook(spawner):
                         'name': volume_name,
                         'persistentVolumeClaim': {'claimName': claim_name}
                     })
-
-            await update_pvc(spawner.access_token, pvc['pvc_id'])
+                await update_pvc(spawner.access_token, pvc['pvc_id'])
         spawner.extra_pod_config = spawner.extra_pod_config or {}
         spawner.extra_pod_config.setdefault('initContainers', []).extend(init_containers)
 
