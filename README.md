@@ -7,7 +7,7 @@
 
 ### Prepare Nautilus Namespace and Local Configuration
 
-Use this [documentation](https://docs.nationalresearchplatform.org/) for comprehensive Nautilus setup:
+Use this [documentation](https://nrp.ai/documentation/) for comprehensive Nautilus setup:
 
 1. Create a namespace using the Nautilus portal or use one of the NDP official namespaces (`ndp` / `ndp-staging` / `ndp-test`).
 2. Ask NRP support to make you an admin in that namespace
@@ -22,9 +22,6 @@ Use this [documentation](https://docs.nationalresearchplatform.org/) for compreh
    curl https://raw.githubusercontent.com/helm/helm/HEAD/scripts/get-helm-3 | bash
    helm version
    ```
-   
-   You can use [other installation methods](https://github.com/kubernetes/helm/blob/master/docs/install.md)
-   if curling into bash bothers you.
 
 ### Install JupyterHub
 1. Make Helm aware of the JupyterHub Helm chart repository so you can install the JupyterHub chart from it without having to use a long URL name.
@@ -42,19 +39,7 @@ Use this [documentation](https://docs.nationalresearchplatform.org/) for compreh
    cd ..
    ```
 
-3. Add random bytes for proxy:
-
-   ```bash
-   openssl rand -hex 32
-   ```
-   
-   Add/replace output to `ndp-hub/values_<env>.yaml`:
-  
-   ```
-   jupyterhub:
-     proxy:
-       secretToken: "..."
-   ```
+3. Proxy token: nothing to do. `proxy.secretToken` is left empty in `ndp-hub/values.yaml`; the chart generates a token on the first install and reuses the stored one on every upgrade.
 
 4. Create kubernetes secret
 - In `jhub/helm/ndp-hub/jupyterhub_secret.yaml`, insert the client/secret values obtained from NDP admins
@@ -63,7 +48,7 @@ Use this [documentation](https://docs.nationalresearchplatform.org/) for compreh
    kubectl create secret generic jupyterhub-secret --from-file=values.yaml=jhub/helm/ndp-hub/jupyterhub_secret.yaml --namespace <namespace>
    ```
 
-5. Install the hub
+5. Install the hub (from `helm/`). First put the admin emails in `admin_users` in `ndp-hub/config/<env>.yaml`; the repo is public, so don't commit them. See [helm/RELEASING.md](helm/RELEASING.md) for branches, the pre-deploy diff, and rollback.
 - TEST
    ```bash
    make deploy-test
@@ -72,12 +57,12 @@ Use this [documentation](https://docs.nationalresearchplatform.org/) for compreh
    ```bash
    make deploy-staging
    ```
-- PRODUCTION
+- PRODUCTION (only from `main`, in sync with `origin/main`)
    ```bash
    make deploy-prod
    ```
 
-6. Wait for the pods to be ready, and go to the URL specified in `jhub/helm/ndp-hub/values_env.yaml`:
+6. Wait for the pods to be ready, and go to the URL specified in `helm/ndp-hub/config/<env>.yaml`:
    - https://ndp-test-jupyterhub.nrp-nautilus.io/
    - https://ndp-staging-jupyterhub.nrp-nautilus.io/
    - https://ndp-jupyterhub.nrp-nautilus.io/
@@ -90,25 +75,25 @@ Use this [documentation](https://docs.nationalresearchplatform.org/) for compreh
    
 ### Run locally in KinD
 
-Runs the chart with `values_local.yaml` / `spawner_local.py` in a local [KinD](https://kind.sigs.k8s.io/) cluster (context `kind-jhub-local`, namespace `ndp-test-local`).
+Runs the chart with `ndp-hub/config/local.yaml` in a local [KinD](https://kind.sigs.k8s.io/) cluster (context `kind-jhub-local`, namespace `ndp-test-local`).
 The KinD targets keep the cluster credentials in `helm/config-kind` (git-ignored) instead of `~/.kube/config`; to use `kubectl`/`helm` against the cluster yourself, run `export KUBECONFIG=$PWD/config-kind` from `helm/`.
 
-Prerequisites: Docker, `kind`, `kubectl`, `helm`, Python 3 (as `python3` or `python`), and a Keycloak client on `idp-test.nationaldataplatform.org` that allows the redirect URI `http://localhost:8082/hub/oauth_callback` (ask NDP admins).
+Prerequisites: Docker, `kind`, `kubectl`, `helm`, and a Keycloak client on `idp-test.nationaldataplatform.org` that allows the redirect URI `http://localhost:8082/hub/oauth_callback` (ask NDP admins).
 
-For the case, to test this with a local instance of Keycloak ([ndp-keycloak-aai](https://github.com/sci-ndp/ndp-keycloak-aai) and already configured), the user will need to modify the following files:
-- [values_local.yaml](helm/ndp-hub/values_local.yaml):
+For the case, to test this with a local instance of Keycloak ([ndp-keycloak-aai](https://github.com/sci-ndp/ndp-keycloak-aai) and already configured), the user will need to modify [config/local.yaml](helm/ndp-hub/config/local.yaml):
    ```
-   config:
-      GenericOAuthenticator:
-        oauth_callback_url: http://localhost:8082/hub/oauth_callback  # <-- LOCAL callback URL
-        authorize_url: http://localhost:8080/realms/NDP/protocol/openid-connect/auth
-        token_url: http://host.docker.internal:8080/realms/NDP/protocol/openid-connect/token
-        userdata_url: http://host.docker.internal:8080/realms/NDP/protocol/openid-connect/userinfo
-        logout_redirect_url: http://localhost:8080/realms/NDP/protocol/openid-connect/logout?redirect_uri=http://localhost:8081
-   ```
-- [spawner_local.py](helm/ndp-hub/spawner_local.py):
-   ```
-   KEYCLOAK_URL = "http://host.docker.internal:8080"
+   jupyterhub:
+     custom:
+       ndp:
+         keycloakUrl: http://host.docker.internal:8080
+     hub:
+       config:
+         GenericOAuthenticator:
+           oauth_callback_url: http://localhost:8082/hub/oauth_callback  # <-- LOCAL callback URL
+           authorize_url: http://localhost:8080/realms/NDP/protocol/openid-connect/auth
+           token_url: http://host.docker.internal:8080/realms/NDP/protocol/openid-connect/token
+           userdata_url: http://host.docker.internal:8080/realms/NDP/protocol/openid-connect/userinfo
+           logout_redirect_url: http://localhost:8080/realms/NDP/protocol/openid-connect/logout?redirect_uri=http://localhost:8081
    ```
 
 1. Fill out the Keycloak client credentials:
@@ -125,9 +110,9 @@ For the case, to test this with a local instance of Keycloak ([ndp-keycloak-aai]
    make kind-up
    ```
 
-3. Open http://localhost:8082. To become hub admin, add your username to `admin_users` in `ndp-hub/values_local.yaml`.
+3. Open http://localhost:8082. To become hub admin, add your username to `admin_users` in `ndp-hub/config/local.yaml`.
 
-- After editing `values_local.yaml` or `spawner_local.py`: `make deploy-local`
+- After editing `config/local.yaml`, `values.yaml` or `spawner.py`: `make deploy-local`
 - After changing the credentials: `make kind-secrets`, then `kubectl --kubeconfig config-kind rollout restart deploy/hub`
 - Delete the cluster: `make kind-down`
 
@@ -137,20 +122,13 @@ Notes:
 ### Important Notes
 1. Before making deployment to any environment, make sure to deploy the `helm/ndp-hub/jupyterhub_secret.yaml` with Keycloak secrets.
 
-2.
-- `helm/ndp-hub` folder contains 3 `values_env.yaml` Helm configuration files, corresponding to different environments:
-   - `values_test.yaml`
-   - `values_staging.yaml`
-   - `values_prod.yaml`
+2. The `helm/ndp-hub` folder has one config shared by all environments, plus a small file per environment:
+   - `spawner.py`: the hub's Python/HTML code (spawn form, hooks). Passed to the chart with `--set-file` by the Makefile.
+   - `values.yaml`: shared Helm values (profile list, images, storage, feature flags).
+   - `config/<env>.yaml` (`local`, `test`, `staging`, `prod`): per-environment settings (URLs, Keycloak, hub image tag, hub DB, ingress), layered on top of `values.yaml`.
 
-- `helm/ndp-hub` folder contains 3 `spawner_env.py` complimentary configuration files, such that values_env.yaml references spawner_env.py:
-  - `spawner_test.py`
-  - `spawner_staging.py`
-  - `spawner_prod.py`
-
-   For example, values_test.yaml file has reference to spawner_test.py. This has been done in order to decouple YAML values from Python and HTML code.
-   Each pair of files create unique customized deployment of NDP JupyterHub per each environment.
-3. The pre-built images that appear in spawner_env.py files can be modified and built using Dockerfiles inside `images` folder. Each image corresponds to NDP use case such as:
+   Environment-specific settings that the spawner needs live under `jupyterhub.custom.ndp` and are read in `spawner.py` with `cfg("key")`.
+3. The pre-built images that appear in the profile list in `values.yaml` can be modified and built using Dockerfiles inside `images` folder. Each image corresponds to NDP use case such as:
    - NAIRR
    - PGML
    - Earthscope
@@ -160,14 +138,13 @@ Notes:
    - https://github.com/national-data-platform/jupyter-notebooks
 4. There are few other Jupyter dependencies in the following GIT repos:
  - ~~https://github.com/national-data-platform/jupyter-templates - this is to override few UI web pages, based on this guide: https://jupyterhub.readthedocs.io/en/stable/howto/templates.html#extending-templates.~~ Note: this is not needed anymore as pics and templates are hardcoded into hub image (helm/k8s_hub_docker_image/Dockerfile).
- - https://github.com/national-data-platform/ndp-jupyterlab-extension - NDP extension for JupyterLab. It is being installed on single-user server instance each time while spawning. Defined in `spawner_env.py` files.
- - https://github.com/national-data-platform/jupyterlab-git - Special version of JupyterLab GIT extension. It was created to allow passing GIT link into GIT Clone dialog for NDP needs. It is being installed on single-user server instance each time while spawning. Defined in `spawner_env.py` files.
-5. The main JupyterHub image is customized as well to be able to serve NDP logo images. It can be modified and built from `helm/k8s_hub_docker_image/Dockerfile`. In case of creating new image version, it has to be modified inside `helm/ndp-hub/values_<env>.yaml` files:
+ - https://github.com/national-data-platform/ndp-jupyterlab-extension - NDP extension for JupyterLab. It is being installed on single-user server instance each time while spawning. Defined in `spawner.py`; the version is set per environment with `extVersion` in `config/<env>.yaml`.
+ - https://github.com/national-data-platform/jupyterlab-git - Special version of JupyterLab GIT extension. It was created to allow passing GIT link into GIT Clone dialog for NDP needs. It is being installed on single-user server instance each time while spawning. Defined in `spawner.py`.
+5. The main JupyterHub image is customized as well to be able to serve NDP logo images. It can be modified and built from `helm/k8s_hub_docker_image/Dockerfile`. The image name is in `helm/ndp-hub/values.yaml`; in case of creating new image version, change the tag in `helm/ndp-hub/config/<env>.yaml`:
    ```
    hub:
      image:
-       name: gitlab-registry.nrp-nautilus.io/ndp/ndp-docker-images/jh
-       tag: "2.0.9"
+       tag: "2.0.15"
    ```
    
 6. All NDP docker images and Python packages(PyPi) are stored in NRP Gitlab (https://gitlab.nrp-nautilus.io/).
